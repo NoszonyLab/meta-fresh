@@ -9,8 +9,8 @@ tree.
 Upstream-Status: Inappropriate [replaces the compat wrappers]
 ---
  hybris/hwc2/hwc2.c | 356 +++++++++++++++++++++++++++++++++------------
- hybris/ui/ui.c     | 248 ++++++++++++++++++++++---------
- 2 files changed, 443 insertions(+), 161 deletions(-)
+ hybris/ui/ui.c     | 285 +++++++++++++++++++++++++++---------
+ 2 files changed, 480 insertions(+), 161 deletions(-)
 
 diff --git a/hybris/hwc2/hwc2.c b/hybris/hwc2/hwc2.c
 index 28344ae..e2b6ae2 100644
@@ -391,7 +391,7 @@ index 28344ae..e2b6ae2 100644
 +
 +#endif
 diff --git a/hybris/ui/ui.c b/hybris/ui/ui.c
-index 5e7458e..abfee2b 100644
+index 5e7458e..e728882 100644
 --- a/hybris/ui/ui.c
 +++ b/hybris/ui/ui.c
 @@ -1,5 +1,5 @@
@@ -401,7 +401,7 @@ index 5e7458e..abfee2b 100644
   *
   * Licensed under the Apache License, Version 2.0 (the "License");
   * you may not use this file except in compliance with the License.
-@@ -14,80 +14,196 @@
+@@ -14,80 +14,233 @@
   * limitations under the License.
   */
  
@@ -433,9 +433,7 @@ index 5e7458e..abfee2b 100644
 +typedef struct { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; } Desc;
 +#define CPU_MASK 0xffull
 +enum { CLONE = 3 };
- 
--HYBRIS_LIBRARY_INITIALIZE(ui, COMPAT_LIBRARY_PATH);
--HYBRIS_LIRBARY_CHECK_SYMBOL(ui);
++
 +static int (*ahb_allocate)(const Desc *, void **);
 +static void (*ahb_acquire)(void *);
 +static void (*ahb_release)(void *);
@@ -444,6 +442,24 @@ index 5e7458e..abfee2b 100644
 +static int (*ahb_unlock)(void *, int32_t *);
 +static const native_handle_t *(*ahb_handle)(const void *);
 +static int (*ahb_from_handle)(const Desc *, const native_handle_t *, int32_t, void **);
++
++// GraphicBufferMapper of libui, for buffers of other processes without a size.
++// The methods take the object first.
++static void *mapper;
++static int (*gbm_import)(void *, buffer_handle_t, buffer_handle_t *);
++static int (*gbm_free)(void *, buffer_handle_t);
++static int (*gbm_lock)(void *, buffer_handle_t, uint32_t, const ARect *, void **);
++static int (*gbm_unlock)(void *, buffer_handle_t, void *);
+ 
+-HYBRIS_LIBRARY_INITIALIZE(ui, COMPAT_LIBRARY_PATH);
+-HYBRIS_LIRBARY_CHECK_SYMBOL(ui);
++// handle -> buffer, with the number of references the caller holds; ahb is NULL
++// for a buffer imported through the mapper
++struct entry { struct entry *next; buffer_handle_t handle; void *ahb; unsigned refs; };
++static struct entry *entries;
++static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_once_t once = PTHREAD_ONCE_INIT;
++static bool ready;
  
 -HYBRIS_IMPLEMENT_FUNCTION0(ui, struct graphic_buffer*, graphic_buffer_new);
 -HYBRIS_IMPLEMENT_FUNCTION4(ui, struct graphic_buffer*,
@@ -477,21 +493,6 @@ index 5e7458e..abfee2b 100644
 -#endif
 -HYBRIS_IMPLEMENT_FUNCTION1(ui, int, graphic_buffer_init_check,
 -	struct graphic_buffer*);
-+// handle -> buffer, with the number of references the caller holds
-+struct entry { struct entry *next; buffer_handle_t handle; void *ahb; unsigned refs; };
-+static struct entry *entries;
-+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-+static pthread_once_t once = PTHREAD_ONCE_INIT;
-+static bool ready;
- 
--#if ANDROID_VERSION_MAJOR>=10
--HYBRIS_IMPLEMENT_FUNCTION9(ui, status_t, graphic_buffer_allocator_allocate,
--                           uint32_t, uint32_t,
--                           PixelFormat, uint32_t, uint64_t,
--                           buffer_handle_t*, uint32_t*,
--                           uint64_t, const char*);
--HYBRIS_IMPLEMENT_FUNCTION1(ui, status_t, graphic_buffer_allocator_free,
--                           buffer_handle_t);
 +static void init(void)
 +{
 +    void *l = android_dlopen("libnativewindow.so", RTLD_NOW);
@@ -506,6 +507,25 @@ index 5e7458e..abfee2b 100644
 +    ahb_from_handle = (void *)android_dlsym(l, "AHardwareBuffer_createFromHandle");
 +    ready = ahb_allocate && ahb_acquire && ahb_release && ahb_describe && ahb_lock_info && ahb_unlock && ahb_handle;
 +    if (!ready || !ahb_from_handle) fprintf(stderr, "ui_compat: symbols missing in libnativewindow\n");
+ 
+-#if ANDROID_VERSION_MAJOR>=10
+-HYBRIS_IMPLEMENT_FUNCTION9(ui, status_t, graphic_buffer_allocator_allocate,
+-                           uint32_t, uint32_t,
+-                           PixelFormat, uint32_t, uint64_t,
+-                           buffer_handle_t*, uint32_t*,
+-                           uint64_t, const char*);
+-HYBRIS_IMPLEMENT_FUNCTION1(ui, status_t, graphic_buffer_allocator_free,
+-                           buffer_handle_t);
++    if (!(l = android_dlopen("libui.so", RTLD_NOW))) { fprintf(stderr, "ui_compat: libui: %s\n", android_dlerror()); return; }
++    void *(*construct)(void *) = (void *)android_dlsym(l, "_ZN7android19GraphicBufferMapperC1Ev");
++    gbm_import = (void *)android_dlsym(l, "_ZN7android19GraphicBufferMapper22importBufferNoValidateEPK13native_handlePS3_");
++    gbm_free = (void *)android_dlsym(l, "_ZN7android19GraphicBufferMapper10freeBufferEPK13native_handle");
++    gbm_lock = (void *)android_dlsym(l, "_ZN7android19GraphicBufferMapper4lockEPK13native_handlejRKNS_4RectEPPv");
++    gbm_unlock = (void *)android_dlsym(l, "_ZN7android19GraphicBufferMapper6unlockEPK13native_handlePNS_4base14unique_fd_implINS4_13DefaultCloserEEE");
++    if (!construct || !gbm_import || !gbm_free || !gbm_lock || !gbm_unlock) { fprintf(stderr, "ui_compat: symbols missing in libui\n"); return; }
++    void *m = calloc(1, 1024); // larger than the object
++    if (m) construct(m);
++    mapper = m;
 +}
 +static int start(void) { pthread_once(&once, init); return ready ? 0 : -38; }
  
@@ -518,39 +538,45 @@ index 5e7458e..abfee2b 100644
  
 -HYBRIS_IMPLEMENT_FUNCTION2(ui, status_t, graphic_buffer_mapper_import_buffer_no_size,
 -                           buffer_handle_t, buffer_handle_t*);
-+static int add(void *ahb, buffer_handle_t *out)
++static void release(void *ahb, buffer_handle_t h)
++{
++    if (ahb) ahb_release(ahb);
++    else gbm_free(mapper, h);
++}
++static int add(void *ahb, buffer_handle_t h, buffer_handle_t *out)
 +{
 +    struct entry *e = malloc(sizeof(*e));
-+    if (!e) { ahb_release(ahb); return -12; }
-+    e->ahb = ahb; e->handle = ahb_handle(ahb); e->refs = 1;
++    if (!e) { release(ahb, h); return -12; }
++    e->ahb = ahb; e->handle = h; e->refs = 1;
 +    pthread_mutex_lock(&lock);
 +    e->next = entries; entries = e;
 +    pthread_mutex_unlock(&lock);
 +    *out = e->handle;
 +    return 0;
 +}
-+static void *find(buffer_handle_t h)
++static bool find(buffer_handle_t h, void **ahb)
 +{
-+    void *r = NULL;
++    bool r = false;
 +    pthread_mutex_lock(&lock);
-+    for (struct entry *e = entries; e; e = e->next) if (e->handle == h) { r = e->ahb; break; }
++    for (struct entry *e = entries; e; e = e->next) if (e->handle == h) { *ahb = e->ahb; r = true; break; }
 +    pthread_mutex_unlock(&lock);
 +    return r;
 +}
 +static int drop(buffer_handle_t h)
 +{
 +    void *ahb = NULL;
++    bool last = false;
 +    int r = -22;
 +    pthread_mutex_lock(&lock);
 +    for (struct entry **p = &entries; *p; p = &(*p)->next) {
 +        struct entry *e = *p;
 +        if (e->handle != h) continue;
 +        r = 0;
-+        if (--e->refs == 0) { *p = e->next; ahb = e->ahb; free(e); }
++        if (--e->refs == 0) { *p = e->next; ahb = e->ahb; last = true; free(e); }
 +        break;
 +    }
 +    pthread_mutex_unlock(&lock);
-+    if (ahb) ahb_release(ahb);
++    if (last) release(ahb, h);
 +    return r;
 +}
 +static int allocate(uint32_t w, uint32_t h, int32_t format, uint32_t layers, uint64_t usage, void **ahb)
@@ -573,7 +599,7 @@ index 5e7458e..abfee2b 100644
 +    if (r || (r = allocate(w, h, format, layers, usage, &ahb))) return r;
 +    ahb_describe(ahb, &d);
 +    *stride = d.stride;
-+    return add(ahb, handle);
++    return add(ahb, ahb_handle(ahb), handle);
 +}
 +int32_t graphic_buffer_allocator_free(buffer_handle_t h) { return start() ?: drop(h); }
 +int32_t graphic_buffer_mapper_import_buffer(buffer_handle_t raw, uint32_t w, uint32_t h, uint32_t layers, int32_t format, uint64_t usage, uint32_t stride, buffer_handle_t *out)
@@ -586,28 +612,39 @@ index 5e7458e..abfee2b 100644
 +    r = ahb_from_handle(&d, raw, CLONE, &ahb);
 +    if (r) { d.usage &= ~(1ull << 12); r = ahb_from_handle(&d, raw, CLONE, &ahb); }
 +    if (r) { fprintf(stderr, "ui_compat: import %ux%u format %d: %d\n", w, h, format, r); return r; }
-+    return add(ahb, out);
++    return add(ahb, ahb_handle(ahb), out);
 +}
-+// No size to import a foreign buffer with: only buffers of this process, as another reference.
++// A buffer of this process is only another reference.
 +int32_t graphic_buffer_mapper_import_buffer_no_size(buffer_handle_t raw, buffer_handle_t *out)
 +{
 +    int r = -22;
 +    pthread_mutex_lock(&lock);
 +    for (struct entry *e = entries; e; e = e->next) if (e->handle == raw) { e->refs++; *out = raw; r = 0; break; }
 +    pthread_mutex_unlock(&lock);
-+    return r;
++    if (r == 0) return 0;
++    if ((r = start())) return r;
++    if (!mapper) return -38;
++    buffer_handle_t h = NULL;
++    r = gbm_import(mapper, raw, &h);
++    if (r) { fprintf(stderr, "ui_compat: import: %d\n", r); return r; }
++    return add(NULL, h, out);
 +}
 +int32_t graphic_buffer_mapper_free_buffer(buffer_handle_t h) { return start() ?: drop(h); }
 +int32_t graphic_buffer_mapper_lock(buffer_handle_t h, uint32_t usage, const ARect *b, void **va, int32_t *bpp, int32_t *bps)
 +{
-+    void *ahb = start() ? NULL : find(h);
++    void *ahb;
 +    int32_t x, y;
-+    return ahb ? ahb_lock_info(ahb, usage & CPU_MASK, -1, b, va, bpp ? bpp : &x, bps ? bps : &y) : -22;
++    if (start() || !find(h, &ahb)) return -22;
++    if (ahb) return ahb_lock_info(ahb, usage & CPU_MASK, -1, b, va, bpp ? bpp : &x, bps ? bps : &y);
++    if (bpp) *bpp = -1;
++    if (bps) *bps = -1;
++    return gbm_lock(mapper, h, usage & CPU_MASK, b, va);
 +}
 +int32_t graphic_buffer_mapper_unlock(buffer_handle_t h)
 +{
-+    void *ahb = start() ? NULL : find(h);
-+    return ahb ? ahb_unlock(ahb, NULL) : -22;
++    void *ahb;
++    if (start() || !find(h, &ahb)) return -22;
++    return ahb ? ahb_unlock(ahb, NULL) : gbm_unlock(mapper, h, NULL);
 +}
  
 -HYBRIS_IMPLEMENT_FUNCTION6(ui, status_t, graphic_buffer_mapper_lock,
@@ -663,6 +700,3 @@ index 5e7458e..abfee2b 100644
 +    return NULL;
 +}
 +int graphic_buffer_init_check(struct graphic_buffer *g) { return g && g->ahb ? 0 : -19; }
--- 
-2.56.1
-
