@@ -3,6 +3,7 @@ From: Jakub Mendyka <jkmendyka@gmail.com>
 Date: Sun, 29 Nov 2026 14:02:19 +0100
 Subject: [PATCH] hooks: hook __ctype_get_mb_cur_max
 
+Upstream-Status: Pending
 ---
  hybris/common/hooks.c | 3 +++
  1 file changed, 3 insertions(+)

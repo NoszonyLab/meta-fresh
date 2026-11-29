@@ -6,13 +6,14 @@ Subject: [PATCH] hwc2, ui: implement the compat layers in process
 libhwc2 drives the vendor's HWC2 module itself and libui allocates through
 AHardwareBuffer, so neither compat library has to be built with an Android
 tree.
+Upstream-Status: Inappropriate [replaces the compat wrappers]
 ---
- hybris/hwc2/hwc2.c | 319 +++++++++++++++++++++++++++++++--------------
- hybris/ui/ui.c     | 248 +++++++++++++++++++++++++----------
- 2 files changed, 406 insertions(+), 161 deletions(-)
+ hybris/hwc2/hwc2.c | 356 +++++++++++++++++++++++++++++++++------------
+ hybris/ui/ui.c     | 248 ++++++++++++++++++++++---------
+ 2 files changed, 443 insertions(+), 161 deletions(-)
 
 diff --git a/hybris/hwc2/hwc2.c b/hybris/hwc2/hwc2.c
-index 28344ae..0147098 100644
+index 28344ae..e2b6ae2 100644
 --- a/hybris/hwc2/hwc2.c
 +++ b/hybris/hwc2/hwc2.c
 @@ -1,5 +1,5 @@
@@ -22,7 +23,7 @@ index 28344ae..0147098 100644
   *
   * Licensed under the Apache License, Version 2.0 (the "License");
   * you may not use this file except in compliance with the License.
-@@ -14,106 +14,235 @@
+@@ -14,106 +14,272 @@
   * limitations under the License.
   */
  
@@ -140,7 +141,11 @@ index 28344ae..0147098 100644
 -HYBRIS_IMPLEMENT_VOID_FUNCTION1(hwc2, hwc2_compat_out_fences_destroy,
 -                                hwc2_compat_out_fences_t*);
 +#define MAX_DISPLAYS 4
-+
++// Like the composer service, remember the buffer of each slot: callers pass it
++// once and then only the slot.
++#define MAX_SLOTS 64
+ 
+-#endif
 +// The module is softfp: prototypes with floats need FP_ATTRIB.
 +typedef int32_t (*set_plane_alpha_fn)(hwc2_device_t *, hwc2_display_t, hwc2_layer_t, float) FP_ATTRIB;
 +typedef int32_t (*set_source_crop_fn)(hwc2_device_t *, hwc2_display_t, hwc2_layer_t, hwc_frect_t) FP_ATTRIB;
@@ -166,9 +171,20 @@ index 28344ae..0147098 100644
 +#undef X
 +    HWC2_PFN_SET_LAYER_SIDEBAND_STREAM layer_sideband; // optional
 +};
-+struct hwc2_compat_display { hwc2_compat_device_t *dev; hwc2_display_t id; };
-+struct hwc2_compat_layer { hwc2_compat_device_t *dev; hwc2_display_t display; hwc2_layer_t id; };
 +struct hwc2_compat_out_fences { uint32_t n; hwc2_layer_t *layers; int32_t *fences; };
++// released: the release fences of the last present. Somebody has to take them
++// from the module after every frame, whether the caller asks for them or not.
++struct hwc2_compat_display { hwc2_compat_device_t *dev; hwc2_display_t id; buffer_handle_t slots[MAX_SLOTS]; hwc2_compat_out_fences_t *released; };
++struct hwc2_compat_layer { hwc2_compat_device_t *dev; hwc2_display_t display; hwc2_layer_t id; buffer_handle_t slots[MAX_SLOTS]; };
++
++static buffer_handle_t slot_buffer(buffer_handle_t *slots, uint32_t slot, struct ANativeWindowBuffer *b)
++{
++    if (slot >= MAX_SLOTS)
++        return b ? b->handle : NULL;
++    if (b)
++        slots[slot] = b->handle;
++    return slots[slot];
++}
 +
 +hwc2_compat_device_t *hwc2_compat_device_new(bool vr)
 +{
@@ -239,16 +255,17 @@ index 28344ae..0147098 100644
 +    pthread_mutex_lock(&d->lock);
 +    for (int i = 0; i < d->n; i++) {
 +        if (d->displays[i] != id) continue;
-+        if ((r = malloc(sizeof(*r)))) *r = (hwc2_compat_display_t){ d, id };
++        if ((r = calloc(1, sizeof(*r)))) { r->dev = d; r->id = id; }
 +        break;
 +    }
 +    pthread_mutex_unlock(&d->lock);
 +    return r;
 +}
-+
+ 
 +void hwc2_compat_device_destroy_display(hwc2_compat_device_t *d, hwc2_compat_display_t *p)
 +{
 +    hwc2_compat_device_on_hotplug(d, p->id, false);
++    hwc2_compat_out_fences_destroy(p->released);
 +    free(p);
 +}
 +
@@ -278,8 +295,8 @@ index 28344ae..0147098 100644
 +{
 +    hwc2_layer_t id;
 +    if (p->dev->create_layer(p->dev->hal, p->id, &id)) return NULL;
-+    hwc2_compat_layer_t *l = malloc(sizeof(*l));
-+    if (l) *l = (hwc2_compat_layer_t){ p->dev, p->id, id };
++    hwc2_compat_layer_t *l = calloc(1, sizeof(*l));
++    if (l) { l->dev = p->dev; l->display = p->id; l->id = id; }
 +    return l;
 +}
 +void hwc2_compat_display_destroy_layer(hwc2_compat_display_t *p, hwc2_compat_layer_t *l)
@@ -289,17 +306,44 @@ index 28344ae..0147098 100644
 +    free(l);
 +}
 +
-+hwc2_error_t hwc2_compat_display_get_release_fences(hwc2_compat_display_t *p, hwc2_compat_out_fences_t **out)
++void hwc2_compat_out_fences_destroy(hwc2_compat_out_fences_t *f)
 +{
-+    uint32_t n = 0;
-+    int32_t r = p->dev->get_release_fences(p->dev->hal, p->id, &n, NULL, NULL);
-+    if (r) return r;
++    if (!f) return;
++    for (uint32_t i = 0; i < f->n; i++) if (f->fences[i] >= 0) close(f->fences[i]);
++    free(f->layers); free(f->fences); free(f);
++}
++
++static hwc2_compat_out_fences_t *fences_new(uint32_t n)
++{
 +    hwc2_compat_out_fences_t *f = calloc(1, sizeof(*f));
 +    f->layers = calloc(n + 1, sizeof(*f->layers));
 +    f->fences = calloc(n + 1, sizeof(*f->fences));
-+    if (n) r = p->dev->get_release_fences(p->dev->hal, p->id, &n, f->layers, f->fences);
-+    if (r) { free(f->layers); free(f->fences); free(f); return r; }
 +    f->n = n;
++    for (uint32_t i = 0; i < n; i++) f->fences[i] = -1;
++    return f;
++}
++
++static void take_release_fences(hwc2_compat_display_t *p)
++{
++    uint32_t n = 0;
++    hwc2_compat_out_fences_t *f = NULL;
++    if (!p->dev->get_release_fences(p->dev->hal, p->id, &n, NULL, NULL) && n) {
++        f = fences_new(n);
++        if (p->dev->get_release_fences(p->dev->hal, p->id, &n, f->layers, f->fences)) n = 0;
++        if (n < f->n) f->n = n;
++    }
++    hwc2_compat_out_fences_destroy(p->released);
++    p->released = f;
++}
++
++hwc2_error_t hwc2_compat_display_get_release_fences(hwc2_compat_display_t *p, hwc2_compat_out_fences_t **out)
++{
++    uint32_t n = p->released ? p->released->n : 0;
++    hwc2_compat_out_fences_t *f = fences_new(n);
++    for (uint32_t i = 0; i < n; i++) {
++        f->layers[i] = p->released->layers[i];
++        f->fences[i] = p->released->fences[i] < 0 ? -1 : dup(p->released->fences[i]);
++    }
 +    *out = f;
 +    return HWC2_ERROR_NONE;
 +}
@@ -309,23 +353,18 @@ index 28344ae..0147098 100644
 +        if (f->layers[i] == l->id) return f->fences[i] < 0 ? -1 : dup(f->fences[i]);
 +    return -1;
 +}
-+void hwc2_compat_out_fences_destroy(hwc2_compat_out_fences_t *f)
-+{
-+    if (!f) return;
-+    for (uint32_t i = 0; i < f->n; i++) if (f->fences[i] >= 0) close(f->fences[i]);
-+    free(f->layers); free(f->fences); free(f);
-+}
-+
 +hwc2_error_t hwc2_compat_display_present(hwc2_compat_display_t *p, int32_t *fence)
 +{
 +    *fence = -1;
-+    return p->dev->present(p->dev->hal, p->id, fence);
++    int32_t r = p->dev->present(p->dev->hal, p->id, fence);
++    take_release_fences(p);
++    return r;
 +}
 +hwc2_error_t hwc2_compat_display_set_client_target(hwc2_compat_display_t *p, uint32_t slot, struct ANativeWindowBuffer *b, const int32_t fence, android_dataspace_t ds)
 +{
-+    (void)slot; (void)ds; // as in the original: the dataspace of the target is not used
++    (void)ds; // as in the original: the dataspace of the target is not used
 +    hwc_region_t none = { 0, NULL };
-+    return p->dev->set_client_target(p->dev->hal, p->id, b ? b->handle : NULL, fence, 0, none);
++    return p->dev->set_client_target(p->dev->hal, p->id, slot_buffer(p->slots, slot, b), fence, 0, none);
 +}
 +hwc2_error_t hwc2_compat_display_set_power_mode(hwc2_compat_display_t *p, int mode) { return p->dev->set_power_mode(p->dev->hal, p->id, mode); }
 +hwc2_error_t hwc2_compat_display_set_vsync_enabled(hwc2_compat_display_t *p, int on) { return p->dev->set_vsync(p->dev->hal, p->id, on); }
@@ -338,7 +377,7 @@ index 28344ae..0147098 100644
 +}
 +
 +#define L l->dev->hal, l->display, l->id
-+hwc2_error_t hwc2_compat_layer_set_buffer(hwc2_compat_layer_t *l, uint32_t slot, struct ANativeWindowBuffer *b, const int32_t fence) { (void)slot; return l->dev->layer_buffer(L, b->handle, fence); }
++hwc2_error_t hwc2_compat_layer_set_buffer(hwc2_compat_layer_t *l, uint32_t slot, struct ANativeWindowBuffer *b, const int32_t fence) { return l->dev->layer_buffer(L, slot_buffer(l->slots, slot, b), fence); }
 +hwc2_error_t hwc2_compat_layer_set_blend_mode(hwc2_compat_layer_t *l, int m) { return l->dev->layer_blend(L, m); }
 +hwc2_error_t hwc2_compat_layer_set_color(hwc2_compat_layer_t *l, hwc_color_t c) { return l->dev->layer_color(L, c); }
 +hwc2_error_t hwc2_compat_layer_set_composition_type(hwc2_compat_layer_t *l, int t) { return l->dev->layer_type(L, t); }
@@ -349,9 +388,8 @@ index 28344ae..0147098 100644
 +hwc2_error_t hwc2_compat_layer_set_source_crop(hwc2_compat_layer_t *l, float x0, float y0, float x1, float y1) { hwc_frect_t r = { x0, y0, x1, y1 }; return ((set_source_crop_fn)l->dev->layer_crop)(L, r); }
 +hwc2_error_t hwc2_compat_layer_set_transform(hwc2_compat_layer_t *l, int t) { return l->dev->layer_transform(L, t); }
 +hwc2_error_t hwc2_compat_layer_set_visible_region(hwc2_compat_layer_t *l, int32_t x0, int32_t y0, int32_t x1, int32_t y1) { hwc_rect_t r = { x0, y0, x1, y1 }; hwc_region_t g = { 1, &r }; return l->dev->layer_region(L, g); }
- 
- #endif
--
++
++#endif
 diff --git a/hybris/ui/ui.c b/hybris/ui/ui.c
 index 5e7458e..abfee2b 100644
 --- a/hybris/ui/ui.c

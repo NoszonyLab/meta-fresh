@@ -6,6 +6,7 @@ Subject: [PATCH] linker: q: serve __tls_get_addr from glibc thread storage
 bionic's own __tls_get_addr finds its DTV through the thread pointer, where
 a glibc thread keeps glibc's. Mali blobs with thread_local variables crashed
 in threads other than the first one.
+Upstream-Status: Pending
 ---
  hybris/common/q/linker.cpp     |  5 +-
  hybris/common/q/linker_tls.cpp | 94 +++++++++++++++++++++++++++++++++-

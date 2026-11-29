@@ -4,6 +4,7 @@ Date: Sun, 29 Nov 2026 14:02:19 +0100
 Subject: [PATCH] Bridge Android 13 system library symbols
 
 From meta-aurora of AsteroidOS (libhybris-a13-hooks.patch).
+Upstream-Status: Pending
 ---
  hybris/common/hooks.c | 125 ++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 125 insertions(+)
