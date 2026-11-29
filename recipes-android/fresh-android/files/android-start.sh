@@ -14,6 +14,8 @@ SYSTEM_EXT_RC="hwservicemanager.rc android.hidl.allocator@1.0-service.rc"
 VENDOR_RC="vndservicemanager.rc android.hardware.graphics.allocator-V1-service.rc android.hardware.bluetooth@1.0-service.rc"
 # NFC is off until it is asked for: touch /etc/fresh-nfc, systemctl enable nfcd
 [ ! -e /etc/fresh-nfc ] || VENDOR_RC="$VENDOR_RC nfc-service-nxp.rc"
+# gpsd and its HAL are of class main: fresh-gnss starts them
+VENDOR_RC="$VENDOR_RC init.gps.rc vendor.samsung.hardware.gnss@2.1-service.rc"
 APEXES="com.android.runtime com.android.os.statsd"
 
 log() { echo "android-start: $*"; }
@@ -96,6 +98,12 @@ done
 mkdir -p $STATE/data/vendor/nfc
 chown 1027:1027 $STATE/data/vendor/nfc
 chmod 770 $STATE/data/vendor/nfc
+# init.gps.rc makes them on post-fs-data; gpsd's user writes with the group "system"
+for d in vendor/gps vendor/gps/sgee; do
+    mkdir -p $STATE/data/$d
+    chown 1000:1000 $STATE/data/$d
+    chmod 771 $STATE/data/$d
+done
 
 # A fresh /dev every time: init crashes on an old property area
 umount -R -l $DEV 2>/dev/null || true
@@ -127,6 +135,7 @@ dup mali0 mali0 1000 1003 0666
 dup ttySAC1 ttySAC1 1002 1002 0660
 dup pn547 pn547 1027 1027 0660
 dup rfkill rfkill 1000 1002 0660
+dup gnss_ipc gnss_ipc 1000 1000 0660
 dup pmsg0 pmsg0 0 1007 0222
 BOOT_ID=$(cat /proc/sys/kernel/random/boot_id)
 dup ashmem ashmem 0 0 0666

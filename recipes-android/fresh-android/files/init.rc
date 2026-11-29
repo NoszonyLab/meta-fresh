@@ -8,6 +8,8 @@ on early-init
     export ANDROID_I18N_ROOT /apex/com.android.i18n
     export ANDROID_TZDATA_ROOT /apex/com.android.tzdata
     setprop ro.cold_boot_done true
+    # gpsd (class main, started by fresh-gnss) waits for it before it does anything
+    setprop service.bootanim.exit 1
     setrlimit nice 40 40
     setrlimit nofile 32768 32768
     mkdir /linkerconfig/bootstrap 0755
