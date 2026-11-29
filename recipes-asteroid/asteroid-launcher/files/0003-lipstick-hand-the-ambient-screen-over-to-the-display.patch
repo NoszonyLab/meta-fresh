@@ -1,0 +1,238 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jakub Mendyka <jkmendyka@gmail.com>
+Date: Sun, 29 Nov 2026 21:12:39 +0100
+Subject: [PATCH] lipstick: hand the ambient screen over to the display offload
+
+With AOD_OFFLOAD=1 and libaodoffload the hardware shows the time in ambient mode,
+and the launcher wakes up every ten minutes instead of every minute: to move the
+clock, and to follow the time zone. Whenever the hardware does not take over, the
+minute updates go on as without it.
+
+Upstream-Status: Inappropriate [device specific]
+---
+ .../src/compositor/lipstickcompositor.cpp     | 114 +++++++++++++++++-
+ lipstick/src/compositor/lipstickcompositor.h  |   9 ++
+ 2 files changed, 122 insertions(+), 1 deletion(-)
+
+diff --git a/lipstick/src/compositor/lipstickcompositor.cpp b/lipstick/src/compositor/lipstickcompositor.cpp
+index d8ad09a..ff57176 100644
+--- a/lipstick/src/compositor/lipstickcompositor.cpp
++++ b/lipstick/src/compositor/lipstickcompositor.cpp
+@@ -33,6 +33,7 @@
+ #include <mce/dbus-names.h>
+ #include <mce/mode-names.h>
+ 
++#include <QLibrary>
+ #include <QSocketNotifier>
+ #include <sys/epoll.h>
+ #include <sys/timerfd.h>
+@@ -48,6 +49,49 @@
+ 
+ LipstickCompositor *LipstickCompositor::m_instance = 0;
+ 
++// Hardware that shows the time while everything else sleeps, with AOD_OFFLOAD=1 in
++// the environment and libaodoffload on the system. The display goes to it at the
++// end of an ambient update and comes back by itself with the next power mode.
++struct AmbientOffload
++{
++    QLibrary library;
++    int (*init)();
++    int (*arm)(int hour12);
++    int (*running)();
++    void (*failed)();
++    void (*disarm)();
++
++    static AmbientOffload *create()
++    {
++        if (qgetenv("AOD_OFFLOAD") != "1") {
++            return nullptr;
++        }
++        AmbientOffload *o = new AmbientOffload;
++        o->library.setFileNameAndVersion("aodoffload", 0);
++        o->init = reinterpret_cast<int (*)()>(o->library.resolve("aod_offload_init"));
++        o->arm = reinterpret_cast<int (*)(int)>(o->library.resolve("aod_offload_arm"));
++        o->running = reinterpret_cast<int (*)()>(o->library.resolve("aod_offload_running"));
++        o->failed = reinterpret_cast<void (*)()>(o->library.resolve("aod_offload_failed"));
++        o->disarm = reinterpret_cast<void (*)()>(o->library.resolve("aod_offload_disarm"));
++        int e = -ENOSYS;
++        if (!o->init || !o->arm || !o->running || !o->failed || !o->disarm || (e = o->init()) != 0) {
++            qWarning() << "ambient: no offload:" << o->library.errorString() << strerror(-e);
++            delete o;
++            return nullptr;
++        }
++        return o;
++    }
++};
++
++// What the clock was set by shows in the difference to one that nobody sets.
++static time_t clockOffset()
++{
++    struct timespec realtime, boottime;
++    clock_gettime(CLOCK_REALTIME, &realtime);
++    clock_gettime(CLOCK_BOOTTIME, &boottime);
++    return realtime.tv_sec - boottime.tv_sec;
++}
++
+ LipstickCompositor::LipstickCompositor()
+     : m_totalWindowCount(0)
+     , m_nextWindowId(1)
+@@ -70,6 +114,11 @@ LipstickCompositor::LipstickCompositor()
+     , m_ambientAlarmFd(-1)
+     , m_ambientAlarmNotifier(nullptr)
+     , m_ambientMinute(0)
++    , m_ambientOffload(AmbientOffload::create())
++    , m_ambientOffloaded(false)
++    , m_ambientUpdating(false)
++    , m_ambientDeadline(0)
++    , m_ambientClockOffset(0)
+ {
+     m_window = new QQuickWindow();
+     m_window->setColor(Qt::black);
+@@ -668,6 +717,10 @@ void LipstickCompositor::initializeAmbientAlarm()
+     m_ambientWakeupTimeout.setInterval(2000);
+     connect(&m_ambientWakeupTimeout, &QTimer::timeout, this, &LipstickCompositor::releaseAmbientWakeup);
+ 
++    m_ambientUpdateTimeout.setSingleShot(true);
++    m_ambientUpdateTimeout.setInterval(3000);
++    connect(&m_ambientUpdateTimeout, &QTimer::timeout, this, [this]() { setAmbientUpdatesEnabled(false); });
++
+     // Requires CAP_WAKE_ALARM
+     m_ambientAlarmFd = timerfd_create(CLOCK_REALTIME_ALARM, TFD_CLOEXEC | TFD_NONBLOCK);
+     if (m_ambientAlarmFd < 0) {
+@@ -698,6 +751,13 @@ void LipstickCompositor::scheduleAmbientUpdate()
+     localtime_r(&now, &tmv);
+     tmv.tm_sec = 0;
+     time_t wakeupTime = mktime(&tmv) + 60;
++    if (m_ambientOffloaded) {
++        // The minutes pass without us: only move the clock against burn-in and
++        // follow the time zone, for which any offset change is at such a minute.
++        wakeupTime += (9 - tmv.tm_min % 10) * 60;
++        m_ambientClockOffset = clockOffset();
++    }
++    m_ambientDeadline = wakeupTime;
+ 
+     struct itimerspec its = {};
+     its.it_value.tv_sec = wakeupTime;
+@@ -716,6 +776,48 @@ void LipstickCompositor::cancelAmbientUpdates()
+     releaseAmbientWakeup();
+ }
+ 
++void LipstickCompositor::beginAmbientUpdate()
++{
++    if (!m_ambientOffload) {
++        return;
++    }
++    m_ambientUpdating = QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("AmbientUpdateBegin");
++    if (m_ambientUpdating) {
++        // The display stays in doze until the end: there has to be one.
++        m_ambientUpdateTimeout.start();
++    }
++}
++
++// True if the hardware shows the time from now on
++bool LipstickCompositor::endAmbientUpdate()
++{
++    if (!m_ambientUpdating) {
++        return m_ambientOffloaded;
++    }
++    m_ambientUpdating = false;
++    m_ambientUpdateTimeout.stop();
++
++    // Nothing was presented and the hardware still has the display: no change
++    bool running = m_ambientOffload->running();
++    bool hour12 = MDConfItem("/org/asteroidos/settings/use-12h-format").value(false).toBool();
++    bool armed = !running && m_ambientOffload->arm(hour12) == 0;
++    bool suspended = QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("AmbientUpdateEnd");
++    if (!suspended) {
++        if (armed) {
++            m_ambientOffload->disarm();
++        }
++        return running;
++    }
++    if (armed && m_ambientOffload->running()) {
++        return true;
++    }
++    if (armed) {
++        qWarning() << "ambient: the offload did not start, not trying again";
++        m_ambientOffload->failed();
++    }
++    return false;
++}
++
+ void LipstickCompositor::releaseAmbientWakeup()
+ {
+     m_ambientWakeupTimeout.stop();
+@@ -730,7 +832,9 @@ void LipstickCompositor::ambientAlarmFired()
+     ssize_t n = read(m_ambientAlarmFd, &expirations, sizeof(expirations));
+     // Every resume from suspend cancels the timer as a change of the clock does:
+     // what is on the screen may still be right.
+-    if (n < 0 && errno == ECANCELED && time(nullptr) / 60 == m_ambientMinute) {
++    if (n < 0 && errno == ECANCELED && (m_ambientOffloaded
++            ? time(nullptr) < m_ambientDeadline && qAbs(clockOffset() - m_ambientClockOffset) <= 2
++            : time(nullptr) / 60 == m_ambientMinute)) {
+         scheduleAmbientUpdate();
+         return;
+     }
+@@ -752,6 +856,7 @@ void LipstickCompositor::setAmbientUpdatesEnabled(bool enabled)
+         if (!ambientEnabled()) {
+             return;
+         }
++        beginAmbientUpdate();
+     }
+     setUpdatesEnabled(enabled, true);;
+     if (enabled) {
+@@ -779,6 +884,7 @@ void LipstickCompositor::setUpdatesEnabled(bool enabled, bool inAmbientMode)
+             // trigger frame callbacks which are pending already at this time
+             surfaceCommitted();
+ 
++            m_ambientOffloaded = inAmbientMode && endAmbientUpdate();
+             scheduleAmbientUpdate();
+         } else {
+             if (!inAmbientMode) {
+@@ -787,6 +893,12 @@ void LipstickCompositor::setUpdatesEnabled(bool enabled, bool inAmbientMode)
+             if (m_window->handle() && !inAmbientMode) {
+                 QGuiApplication::platformNativeInterface()->nativeResourceForIntegration("DisplayOn");
+             }
++            if (!inAmbientMode && m_ambientOffload) {
++                m_ambientUpdating = false;
++                m_ambientUpdateTimeout.stop();
++                m_ambientOffloaded = false;
++                m_ambientOffload->disarm();
++            }
+             emit displayAboutToBeOn();
+             m_window->showFullScreen();
+             if (m_onUpdatesDisabledUnfocusedWindowId > 0) {
+diff --git a/lipstick/src/compositor/lipstickcompositor.h b/lipstick/src/compositor/lipstickcompositor.h
+index 7ee2fb9..48ae059 100644
+--- a/lipstick/src/compositor/lipstickcompositor.h
++++ b/lipstick/src/compositor/lipstickcompositor.h
+@@ -31,6 +31,7 @@
+ 
+ class LipstickCompositorWindow;
+ class AsteroidGesturesManager;
++struct AmbientOffload;
+ class QSocketNotifier;
+ 
+ class LipstickCompositor : public QWaylandQuickCompositor
+@@ -197,6 +198,8 @@ private:
+     void cancelAmbientUpdates();
+     void ambientAlarmFired();
+     void releaseAmbientWakeup();
++    void beginAmbientUpdate();
++    bool endAmbientUpdate();
+ 
+     static LipstickCompositor *m_instance;
+ 
+@@ -233,6 +236,12 @@ private:
+     int m_ambientAlarmFd;
+     QSocketNotifier *m_ambientAlarmNotifier;
+     time_t m_ambientMinute;
++    AmbientOffload *m_ambientOffload;
++    bool m_ambientOffloaded;
++    bool m_ambientUpdating;
++    time_t m_ambientDeadline;
++    time_t m_ambientClockOffset;
++    QTimer m_ambientUpdateTimeout;
+     int m_ambientWakeupFd = -1;
+     QTimer m_ambientWakeupTimeout;
+ };
