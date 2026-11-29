@@ -52,16 +52,26 @@ for a in $APEXES; do
 done
 cp $SHARE/apex-info-list.xml $RUN/mnt/
 
-# The Bluetooth address, the only file the container gets from the efs partition
-if [ ! -e $RUN/mnt/vendor/efs/bluetooth/bt_addr ]; then
-    mkdir -p $RUN/mnt/vendor/efs/bluetooth $RUN/efs
+# The Bluetooth address: the watch's own from the efs partition with the locally
+# administered bit set. With the original one a phone would take this system for
+# One UI and pairing would replace One UI's keys. Without an address, no HAL.
+BT=$RUN/mnt/vendor/efs/bluetooth
+mkdir -p $BT $RUN/efs
+if [ ! -s $BT/bt_addr ]; then
     efs=$(grep -lx PARTNAME=efs /sys/class/block/*/uevent)
     efs=${efs%/uevent}
     if mount -t ext4 -o ro,noload /dev/${efs##*/} $RUN/efs; then
-        cp $RUN/efs/bluetooth/bt_addr $RUN/mnt/vendor/efs/bluetooth/ || log "no Bluetooth address"
+        addr=$(cat $RUN/efs/bluetooth/bt_addr)
         umount $RUN/efs
+        case $addr in
+        [0-9A-Fa-f][0-9A-Fa-f]:*:*:*:*:*) printf '%02X:%s' $((0x${addr%%:*} | 2)) "${addr#*:}" > $BT/bt_addr ;;
+        esac
     fi
-    chown -R 1000:1002 $RUN/mnt/vendor/efs/bluetooth
+    chown -R 1000:1002 $BT
+fi
+if [ ! -s $BT/bt_addr ]; then
+    log "no Bluetooth address"
+    VENDOR_RC=$(echo "$VENDOR_RC" | sed 's/ [^ ]*bluetooth[^ ]*//')
 fi
 
 pick() { # target directory, source directory, files
