@@ -5,7 +5,7 @@ COMPATIBLE_MACHINE = "fresh"
 
 SRC_URI = "file://fresh-setup.sh file://fresh-setup.service file://fresh-guard.sh file://fresh-guard.service \
            file://fresh-recorder.c file://fresh-recorder.service \
-           file://fresh.conf file://sshd-fresh.conf file://journald-fresh.conf"
+           file://fresh.conf file://sshd-fresh.conf file://journald-fresh.conf file://connman-main.conf"
 S = "${UNPACKDIR}"
 
 inherit systemd
@@ -24,7 +24,14 @@ do_install() {
     install -D -m 0644 fresh.conf ${D}${sysconfdir}/systemd/system.conf.d/fresh.conf
     install -D -m 0644 journald-fresh.conf ${D}${sysconfdir}/systemd/journald.conf.d/fresh.conf
     install -D -m 0644 sshd-fresh.conf ${D}${sysconfdir}/ssh/sshd_config.d/10-fresh.conf
+    install -D -m 0644 connman-main.conf ${D}${sysconfdir}/connman/main.conf
     touch ${D}${sysconfdir}/fresh-guard
+    # connman does the networking, and there is no USB connector
+    install -d ${D}${sysconfdir}/systemd/system
+    for u in systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
+        usb-moded.service systemd-journald-audit.socket; do
+        ln -s /dev/null ${D}${sysconfdir}/systemd/system/$u
+    done
 }
 
 SYSTEMD_SERVICE:${PN} = "fresh-setup.service fresh-guard.service fresh-recorder.service"

@@ -34,4 +34,8 @@ if [ -s $C/wpa.conf ]; then
             printf "[service_wifi%d]\nType=wifi\nName=%s\nPassphrase=%s\nIPv6=off\n\n", n++, ssid, psk
         }' $C/wpa.conf > /var/lib/connman/fresh.config
 fi
+# Wi-Fi is off until somebody turns it on; from then on connman remembers
+S=/var/lib/connman/settings
+mkdir -p /var/lib/connman
+grep -qs '^\[WiFi\]' $S || printf '\n[WiFi]\nEnable=true\nTethering=false\n' >> $S
 exit 0
