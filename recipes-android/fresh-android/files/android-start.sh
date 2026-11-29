@@ -12,7 +12,8 @@ DEV=$RUN/dev
 SYSTEM_RC="servicemanager.rc logd.rc"
 SYSTEM_EXT_RC="hwservicemanager.rc android.hidl.allocator@1.0-service.rc"
 VENDOR_RC="vndservicemanager.rc android.hardware.graphics.allocator-V1-service.rc android.hardware.bluetooth@1.0-service.rc"
-VENDOR_RC="$VENDOR_RC nfc-service-nxp.rc"
+# NFC is off until it is asked for: touch /etc/fresh-nfc, systemctl enable nfcd
+[ ! -e /etc/fresh-nfc ] || VENDOR_RC="$VENDOR_RC nfc-service-nxp.rc"
 APEXES="com.android.runtime com.android.os.statsd"
 
 log() { echo "android-start: $*"; }
