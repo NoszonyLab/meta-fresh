@@ -109,6 +109,15 @@ int main(void)
     kmsg = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
     say("devtmpfs: %s", dev ? strerror(errno) : "ok");
 
+    /* decon_release() turns the panel off at every close of the framebuffer, and
+     * Qt and mce open /dev/fb0: only the HWC2 module gets it, under Android's name */
+    mkdir("/dev/graphics", 0755);
+    STEP("hide fb0", rename("/dev/fb0", "/dev/graphics/fb0"));
+    chmod("/dev/graphics/fb0", 0666);
+    /* dsme arms every watchdog it finds, and this kernel panics when softdog's
+     * runs out (softdog.soft_panic=1); systemd feeds the hardware one */
+    STEP("hide softdog", unlink("/dev/watchdog1"));
+
     for (int i = 0; i < 10 && cache; i++) {
         cache = mount(CACHE_DEV, "/cache", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, NULL);
         if (cache)

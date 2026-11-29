@@ -8,7 +8,7 @@ COMPATIBLE_MACHINE = "fresh"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
 SRC_URI = "file://sepolicy-permissive.c file://init.rc file://cgroups.json file://apex-info-list.xml \
-           file://lxc.config file://android-start.sh file://android-ready.sh file://hide-fb0.sh \
+           file://lxc.config file://android-start.sh file://android-ready.sh \
            file://fresh-android.service file://fresh-android-ready.service file://70-fresh.rules"
 S = "${UNPACKDIR}"
 
@@ -24,7 +24,7 @@ do_install() {
     install -D -m 0755 sepolicy-permissive ${D}${bindir}/sepolicy-permissive
     install -d ${D}${datadir}/fresh-android ${D}${libexecdir}/fresh-android ${D}${localstatedir}/lib/fresh-android
     install -m 0644 init.rc cgroups.json apex-info-list.xml ${D}${datadir}/fresh-android/
-    install -m 0755 android-start.sh android-ready.sh hide-fb0.sh ${D}${libexecdir}/fresh-android/
+    install -m 0755 android-start.sh android-ready.sh ${D}${libexecdir}/fresh-android/
     install -D -m 0644 lxc.config ${D}${localstatedir}/lib/lxc/android/config
     install -D -m 0644 fresh-android.service ${D}${systemd_system_unitdir}/fresh-android.service
     install -m 0644 fresh-android-ready.service ${D}${systemd_system_unitdir}/

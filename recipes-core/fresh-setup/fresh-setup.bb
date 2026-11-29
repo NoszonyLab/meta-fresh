@@ -4,6 +4,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-or-later;md5=fed5435554
 COMPATIBLE_MACHINE = "fresh"
 
 SRC_URI = "file://fresh-setup.sh file://fresh-setup.service file://fresh-guard.sh file://fresh-guard.service \
+           file://fresh-recorder.c file://fresh-recorder.service \
            file://fresh.conf file://sshd-fresh.conf file://journald-fresh.conf"
 S = "${UNPACKDIR}"
 
@@ -11,16 +12,20 @@ inherit systemd
 
 RDEPENDS:${PN} = "openssh-sshd openssh-keygen kmod iproute2 coreutils"
 
+do_compile() {
+    ${CC} ${CFLAGS} -Wall -Wextra ${LDFLAGS} -o fresh-recorder fresh-recorder.c
+}
+
 do_install() {
     install -d ${D}${libexecdir}
-    install -m 0755 fresh-setup.sh fresh-guard.sh ${D}${libexecdir}/
+    install -m 0755 fresh-setup.sh fresh-guard.sh fresh-recorder ${D}${libexecdir}/
     install -D -m 0644 fresh-setup.service ${D}${systemd_system_unitdir}/fresh-setup.service
-    install -m 0644 fresh-guard.service ${D}${systemd_system_unitdir}/
+    install -m 0644 fresh-guard.service fresh-recorder.service ${D}${systemd_system_unitdir}/
     install -D -m 0644 fresh.conf ${D}${sysconfdir}/systemd/system.conf.d/fresh.conf
     install -D -m 0644 journald-fresh.conf ${D}${sysconfdir}/systemd/journald.conf.d/fresh.conf
     install -D -m 0644 sshd-fresh.conf ${D}${sysconfdir}/ssh/sshd_config.d/10-fresh.conf
     touch ${D}${sysconfdir}/fresh-guard
 }
 
-SYSTEMD_SERVICE:${PN} = "fresh-setup.service fresh-guard.service"
+SYSTEMD_SERVICE:${PN} = "fresh-setup.service fresh-guard.service fresh-recorder.service"
 FILES:${PN} += "${sysconfdir}"
