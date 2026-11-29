@@ -11,7 +11,7 @@ DEV=$RUN/dev
 # The services taken from the partitions' own init scripts
 SYSTEM_RC="servicemanager.rc logd.rc"
 SYSTEM_EXT_RC="hwservicemanager.rc android.hidl.allocator@1.0-service.rc"
-VENDOR_RC="vndservicemanager.rc android.hardware.graphics.allocator-V1-service.rc"
+VENDOR_RC="vndservicemanager.rc android.hardware.graphics.allocator-V1-service.rc android.hardware.bluetooth@1.0-service.rc"
 APEXES="com.android.runtime com.android.os.statsd"
 
 log() { echo "android-start: $*"; }
@@ -51,6 +51,18 @@ for a in $APEXES; do
     fi
 done
 cp $SHARE/apex-info-list.xml $RUN/mnt/
+
+# The Bluetooth address, the only file the container gets from the efs partition
+if [ ! -e $RUN/mnt/vendor/efs/bluetooth/bt_addr ]; then
+    mkdir -p $RUN/mnt/vendor/efs/bluetooth $RUN/efs
+    efs=$(grep -lx PARTNAME=efs /sys/class/block/*/uevent)
+    efs=${efs%/uevent}
+    if mount -t ext4 -o ro,noload /dev/${efs##*/} $RUN/efs; then
+        cp $RUN/efs/bluetooth/bt_addr $RUN/mnt/vendor/efs/bluetooth/ || log "no Bluetooth address"
+        umount $RUN/efs
+    fi
+    chown -R 1000:1002 $RUN/mnt/vendor/efs/bluetooth
+fi
 
 pick() { # target directory, source directory, files
     t=$1 s=$2
@@ -97,6 +109,8 @@ node tty 5 0 0 0 0666
 dup graphics/fb0 graphics/fb0 1000 1003 0660
 dup ion ion 1000 1000 0664
 dup mali0 mali0 1000 1003 0666
+dup ttySAC1 ttySAC1 1002 1002 0660
+dup rfkill rfkill 1000 1002 0660
 dup pmsg0 pmsg0 0 1007 0222
 BOOT_ID=$(cat /proc/sys/kernel/random/boot_id)
 dup ashmem ashmem 0 0 0666
@@ -109,6 +123,10 @@ for d in __properties__ socket binderfs; do ln -sfn $DEV/$d /dev/$d; done
 for d in binder hwbinder vndbinder; do ln -sfn $DEV/binderfs/$d /dev/$d; done
 mountpoint -q /system || mount --bind $ROOT/system /system
 mountpoint -q /apex || mount --rbind $RUN/mnt/apex /apex
+for d in /sys/class/rfkill/*; do
+    # the HAL powers the chip through it
+    [ "$(cat $d/name)" = "bcm43xx Bluetooth" ] && chown 1002:1002 $d/state $d/type
+done
 chmod 644 /sys/devices/platform/138c0000.decon_f/vsync 2>/dev/null || true
 
 exec lxc-start -n android -F -l INFO -o $RUN/lxc.log

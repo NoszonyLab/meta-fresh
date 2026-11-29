@@ -1,6 +1,7 @@
 # Minimal Android for a container: service managers and the HALs fresh-android
 # picks. No ueventd, vold, apexd, zygote; nothing mounts a block device.
 on early-init
+    setprop ro.bt.bdaddr_path /mnt/vendor/efs/bluetooth/bt_addr
     export ANDROID_ROOT /system
     export ANDROID_DATA /data
     export ANDROID_ART_ROOT /apex/com.android.art
