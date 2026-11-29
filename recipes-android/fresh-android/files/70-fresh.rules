@@ -1,0 +1,8 @@
+# The GPU, the buffers and the display for the compositor's user
+KERNEL=="mali0", MODE="0666"
+KERNEL=="ion", MODE="0666"
+KERNEL=="ashmem", MODE="0666"
+KERNEL=="video[0-9]*", SUBSYSTEM=="video4linux", MODE="0666"
+# decon_release() turns the panel off at every close of the framebuffer, and Qt
+# and mce open /dev/fb0: only the HWC2 module gets it, under Android's name.
+SUBSYSTEM=="graphics", KERNEL=="fb0", ACTION!="remove", RUN+="/usr/libexec/fresh-android/hide-fb0.sh $major $minor"

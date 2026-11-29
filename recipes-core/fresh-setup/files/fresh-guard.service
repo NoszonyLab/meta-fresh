@@ -1,0 +1,12 @@
+[Unit]
+Description=Logs to /cache; restarts into One UI when nobody can get in
+DefaultDependencies=no
+After=systemd-journald.service
+Conflicts=shutdown.target
+
+[Service]
+ExecStart=/usr/libexec/fresh-guard.sh
+Restart=always
+
+[Install]
+WantedBy=sysinit.target
