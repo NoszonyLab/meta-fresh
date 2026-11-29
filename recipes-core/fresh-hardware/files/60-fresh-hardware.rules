@@ -1,0 +1,3 @@
+# Stable names for the launcher's input plugins
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{name}=="detent_bezel", SYMLINK+="input/fresh-bezel"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{name}=="gpio_keys", SYMLINK+="input/fresh-lower-key"
