@@ -39,4 +39,5 @@ on late-init
 
 on boot
     class_start core
+    class_start early_hal
     class_start hal

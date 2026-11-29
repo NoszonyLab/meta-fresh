@@ -12,6 +12,7 @@ DEV=$RUN/dev
 SYSTEM_RC="servicemanager.rc logd.rc"
 SYSTEM_EXT_RC="hwservicemanager.rc android.hidl.allocator@1.0-service.rc"
 VENDOR_RC="vndservicemanager.rc android.hardware.graphics.allocator-V1-service.rc android.hardware.bluetooth@1.0-service.rc"
+VENDOR_RC="$VENDOR_RC nfc-service-nxp.rc"
 APEXES="com.android.runtime com.android.os.statsd"
 
 log() { echo "android-start: $*"; }
@@ -91,6 +92,9 @@ for d in vendor vendor/log vendor/log/hwc misc log; do
     mkdir -p $STATE/data/$d
     chown 1000:1000 $STATE/data/$d
 done
+mkdir -p $STATE/data/vendor/nfc
+chown 1027:1027 $STATE/data/vendor/nfc
+chmod 770 $STATE/data/vendor/nfc
 
 # A fresh /dev every time: init crashes on an old property area
 umount -R -l $DEV 2>/dev/null || true
@@ -120,6 +124,7 @@ dup graphics/fb0 graphics/fb0 1000 1003 0660
 dup ion ion 1000 1000 0664
 dup mali0 mali0 1000 1003 0666
 dup ttySAC1 ttySAC1 1002 1002 0660
+dup pn547 pn547 1027 1027 0660
 dup rfkill rfkill 1000 1002 0660
 dup pmsg0 pmsg0 0 1007 0222
 BOOT_ID=$(cat /proc/sys/kernel/random/boot_id)

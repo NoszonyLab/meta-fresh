@@ -9,7 +9,8 @@ PACKAGE_ARCH = "${MACHINE_ARCH}"
 
 SRC_URI = "file://sepolicy-permissive.c file://init.rc file://cgroups.json file://apex-info-list.xml \
            file://lxc.config file://android-start.sh file://android-ready.sh \
-           file://fresh-android.service file://fresh-android-ready.service file://70-fresh.rules"
+           file://fresh-android.service file://fresh-android-ready.service file://70-fresh.rules \
+           file://gbinder-fresh.conf"
 S = "${UNPACKDIR}"
 
 inherit systemd
@@ -29,6 +30,7 @@ do_install() {
     install -D -m 0644 fresh-android.service ${D}${systemd_system_unitdir}/fresh-android.service
     install -m 0644 fresh-android-ready.service ${D}${systemd_system_unitdir}/
     install -D -m 0644 70-fresh.rules ${D}${nonarch_base_libdir}/udev/rules.d/70-fresh.rules
+    install -D -m 0644 gbinder-fresh.conf ${D}${sysconfdir}/gbinder.d/fresh.conf
 }
 
 SYSTEMD_SERVICE:${PN} = "fresh-android.service fresh-android-ready.service"
