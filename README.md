@@ -16,6 +16,7 @@ watch's partitions at run time (`fresh-android`).
 | `fresh-android` | One UI's init, service managers and graphics allocator in an LXC container |
 | `fresh-setup` | SSH keys, Wi-Fi driver and networks from `/cache/wifi-adb`; logs on `/cache/asteroid` |
 | `fresh-hardware` | vibrator for the user, touch bezel and lower button, swap in zram, frequency boost for audio |
+| `fresh-sensors` | heart rate, motion, pressure and light from the sensor hub: adaptors for sensorfw, a test tool |
 | `libhybris` | compat layers for HWC2 and buffers in process (no Android build), thread-local variables of Mali |
 
 The kernel is in the boot partition (gw4-kernel-4.19, `feature/systemd-lxc`).
