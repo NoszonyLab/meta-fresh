@@ -7,6 +7,7 @@ next to One UI 6: the system starts from a DSU slot and a restart goes back to O
 - Wi-Fi, Bluetooth and internet through the phone
 - heart rate, motion, pressure, light and step sensors, GNSS
 - always-on display drawn by the sensor hub, deep sleep
+- gesture keyboard
 - cycling computer, Spotify player and charge limit as apps
 
 ## Requirements
@@ -31,6 +32,7 @@ Add this layer and those of the apps to `bblayers.conf` of an AsteroidOS build (
 | `layer/` of [asteroid-ride](https://github.com/NoszonyLab/asteroid-ride) | cycling computer |
 | `layer/` of [asteroid-phone-link](https://github.com/NoszonyLab/asteroid-phone-link) | internet through the phone |
 | `layer/` of [asteroid-gw4-aod-offload](https://github.com/NoszonyLab/asteroid-gw4-aod-offload) | always-on display |
+| `layer/` of [asteroid-glide](https://github.com/NoszonyLab/asteroid-glide) | gesture keyboard |
 
 ```sh
 bitbake asteroid-image
