@@ -14,11 +14,25 @@ RDEPENDS:pulseaudio-server:append:fresh = " pulseaudio-modules-droid pulseaudio-
 # Closing the HAL crashes the process: on unload the module exits the whole
 # server instead, and the server does not exit when idle.
 FILESEXTRAPATHS:prepend:fresh := "${THISDIR}/files:"
-SRC_URI:append:fresh = " file://audio_policy_fresh.xml file://daemon-fresh.conf"
+SRC_URI:append:fresh = " file://audio_policy_fresh.xml file://daemon-fresh.conf \
+                        file://volumes.table file://roles.table"
+
+PR:append:fresh = ".fresh1"
 
 do_install:append:fresh() {
     install -m 0644 ${UNPACKDIR}/audio_policy_fresh.xml ${D}${sysconfdir}/pulse/audio_policy_fresh.xml
     install -D -m 0644 ${UNPACKDIR}/daemon-fresh.conf ${D}${sysconfdir}/pulse/daemon.conf.d/50-fresh.conf
     sed -i 's#^load-module module-droid-card .*#& config=/etc/pulse/audio_policy_fresh.xml use_legacy_stream_set_parameters=true unload_call_exit=true#' ${D}${sysconfdir}/pulse/default.pa
     grep -q 'module-droid-card .*config=' ${D}${sysconfdir}/pulse/default.pa
+
+    # Volumes of their own for the roles of streams, and mutes. A role that a program
+    # gives its stream is turned into one of those. Modules are unloaded in reverse
+    # order, and the one of the card ends the server: the volumes are saved before.
+    cat ${UNPACKDIR}/volumes.table >> ${D}${sysconfdir}/pulse/x-maemo-stream-restore.table
+    install -m 0644 ${UNPACKDIR}/roles.table ${D}${sysconfdir}/pulse/x-roles-match.table
+    sed -i -e '/^load-module module-stream-restore-nemo /{s/restore_muted=no/restore_muted=yes/;h;d}' \
+        -e '/^load-module module-match /a load-module module-match table=/etc/pulse/x-roles-match.table key=media.role' \
+        -e '/^load-module module-droid-card /,/^\.endif/{/^\.endif/{G}}' ${D}${sysconfdir}/pulse/default.pa
+    grep -q '^load-module module-stream-restore-nemo .*restore_muted=yes' ${D}${sysconfdir}/pulse/default.pa
+    grep -q x-roles-match ${D}${sysconfdir}/pulse/default.pa
 }
