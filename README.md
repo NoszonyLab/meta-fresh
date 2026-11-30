@@ -4,6 +4,7 @@
 next to One UI 6: the system starts from a DSU slot and a restart goes back to One UI.
 
 - display, touch, buttons, touch bezel, vibration, speaker
+- volumes of their own for media, notifications, the assistant and the alarm
 - Wi-Fi, Bluetooth and internet through the phone
 - heart rate, motion, pressure, light and step sensors, GNSS
 - always-on display drawn by the sensor hub, deep sleep
