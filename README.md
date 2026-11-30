@@ -14,7 +14,7 @@ next to One UI 6: the system starts from a DSU slot and a restart goes back to O
 
 - A Samsung Galaxy Watch 4 (SM-R870) with One UI 6 from
   [gw4-oneui6-downgrade](https://github.com/NoszonyLab/gw4-oneui6-downgrade) and the kernel from
-  [gw4-kernel-4.19](https://github.com/NoszonyLab/gw4-kernel-4.19), branch `feature/systemd-lxc`.
+  [gw4-kernel-4.19](https://github.com/NoszonyLab/gw4-kernel-4.19), branch `r870-asteroid-bl2`.
 - Root, to put the image into a DSU slot.
 - A way back: [galaxy-watch-wifi-recovery](https://github.com/NoszonyLab/galaxy-watch-wifi-recovery) on the
   recovery partition.
