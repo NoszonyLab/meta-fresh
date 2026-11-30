@@ -1,26 +1,56 @@
-# meta-fresh: AsteroidOS for the Galaxy Watch4 (SM-R870)
+# meta-fresh
 
-Yocto layer for [AsteroidOS](https://asteroidos.org) on the Samsung Galaxy
-Watch4 44 mm running One UI 6 from
-[gw4-oneui6-downgrade](https://github.com/NoszonyLab/gw4-oneui6-downgrade).
-The image starts from a DSU slot, next to One UI: a boot is a one-shot, the next
-restart goes back to One UI.
+[AsteroidOS](https://asteroidos.org) for the Samsung Galaxy Watch 4 44 mm (SM-R870), as a Yocto layer. It runs
+next to One UI 6: the system starts from a DSU slot and a restart goes back to One UI.
 
-Nothing of Samsung's is in this repository or in the image. Android's system
-and vendor, its init scripts, APEXes and SELinux policy are read from the
-watch's partitions at run time (`fresh-android`).
+- display, touch, buttons, touch bezel, vibration, speaker
+- Wi-Fi, Bluetooth and internet through the phone
+- heart rate, motion, pressure, light and step sensors, GNSS
+- always-on display drawn by the sensor hub, deep sleep
+- cycling computer, Spotify player and charge limit as apps
+
+## Requirements
+
+- A Samsung Galaxy Watch 4 (SM-R870) with One UI 6 from
+  [gw4-oneui6-downgrade](https://github.com/NoszonyLab/gw4-oneui6-downgrade) and the kernel from
+  [gw4-kernel-4.19](https://github.com/NoszonyLab/gw4-kernel-4.19), branch `feature/systemd-lxc`.
+- Root, to put the image into a DSU slot.
+- A way back: [galaxy-watch-wifi-recovery](https://github.com/NoszonyLab/galaxy-watch-wifi-recovery) on the
+  recovery partition.
+
+Nothing of Samsung's is in this repository or in the image: its system, vendor, init scripts, APEXes and
+SELinux policy are read from the watch's partitions at run time.
+
+## Build
+
+Add this layer and those of the apps to `bblayers.conf` of an AsteroidOS build (`MACHINE=fresh`):
+
+| Layer | What it is |
+|---|---|
+| `meta-fresh` | this repository |
+| `layer/` of [asteroid-ride](https://github.com/NoszonyLab/asteroid-ride) | cycling computer |
+| `layer/` of [asteroid-phone-link](https://github.com/NoszonyLab/asteroid-phone-link) | internet through the phone |
+| `layer/` of [asteroid-gw4-aod-offload](https://github.com/NoszonyLab/asteroid-gw4-aod-offload) | always-on display |
+
+```sh
+bitbake asteroid-image
+```
+
+To start it, write the image to a DSU slot with `IImageService` and arm a one-shot boot with
+`gsi_tool enable -s -d <slot>`.
+
+## Recipes
 
 | Recipe | What it does |
 |---|---|
 | `fresh-stage1` | `/system/bin/init` of the slot: from Android's first-stage init to systemd |
-| `fresh-android` | One UI's init, service managers and graphics allocator in an LXC container |
-| `fresh-setup` | SSH keys, Wi-Fi driver and networks from `/cache/wifi-adb`; logs on `/cache/asteroid` |
-| `fresh-hardware` | vibrator for the user, touch bezel and lower button, swap in zram, frequency boost for audio |
-| `fresh-sensors` | heart rate, motion, pressure and light from the sensor hub: adaptors for sensorfw, a test tool |
-| `fresh-gnss` | position, speed, altitude and satellites on D-Bus from the vendor's GNSS HAL, `gnss-test` |
-| `asteroid-ride` | cycling computer, from a repository next to this one (`RIDE_REPO`) |
-| `aod-offload` | hardware always-on display: library for the launcher and a test tool; off unless `AOD_OFFLOAD=1` is in `/var/lib/environment/compositor/20-device.conf` |
-| `phone-link` | internet through AsteroidOSSync over Bluetooth, when there is no Wi-Fi; `phone-linkctl`; its GATT service in `asteroid-btsyncd` |
-| `libhybris` | compat layers for HWC2 and buffers in process (no Android build), thread-local variables of Mali |
+| `fresh-android` | One UI's init, service managers and HALs in an LXC container |
+| `fresh-setup` | SSH keys, Wi-Fi, connman, logs on `/cache/asteroid` |
+| `fresh-hardware` | vibration, touch bezel, buttons, swap in zram, frequency boost for audio |
+| `fresh-sensors` | heart rate, motion, pressure and light from the sensor hub for sensorfw |
+| `fresh-gnss` | position, speed, altitude and satellites on D-Bus from the vendor's GNSS HAL |
+| `libhybris`, `qt6-qpa-hwcomposer-plugin`, `asteroid-launcher` | Samsung's display and buttons |
 
-The kernel is in the boot partition (gw4-kernel-4.19, `feature/systemd-lxc`).
+## License
+
+GPL-2.0-or-later, see [`LICENSE.md`](LICENSE.md).
