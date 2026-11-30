@@ -2,7 +2,6 @@
 Description=Kernel log to /cache, synchronously (a panic leaves no other trace)
 DefaultDependencies=no
 Conflicts=shutdown.target
-ConditionPathExists=/etc/fresh-guard
 
 [Service]
 ExecStartPre=/bin/mkdir -p /cache/asteroid

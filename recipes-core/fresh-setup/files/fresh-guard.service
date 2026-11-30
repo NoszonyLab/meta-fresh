@@ -1,5 +1,5 @@
 [Unit]
-Description=Logs to /cache; restarts into One UI when nobody can get in
+Description=Logs to /cache
 DefaultDependencies=no
 After=systemd-journald.service
 Conflicts=shutdown.target

@@ -29,7 +29,6 @@ do_install() {
     install -D -m 0644 journald-fresh.conf ${D}${sysconfdir}/systemd/journald.conf.d/fresh.conf
     install -D -m 0644 sshd-fresh.conf ${D}${sysconfdir}/ssh/sshd_config.d/10-fresh.conf
     install -D -m 0644 connman-main.conf ${D}${sysconfdir}/connman/main.conf
-    touch ${D}${sysconfdir}/fresh-guard
     # connman does the networking, and there is no USB connector. Conditions, not
     # masks: the packages' own scripts enable the units at image creation.
     for u in systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
