@@ -11,7 +11,7 @@ SRC_URI:append:fresh = " file://asteroid-launcher-precondition-fresh \
                         file://0006-compositor-an-app-stays-when-the-display-comes-back-at-once.patch \
                         file://0007-Separate-volumes.patch"
 
-PR:append:fresh = ".fresh5"
+PR:append:fresh = ".fresh6"
 
 inherit volume-texts
 

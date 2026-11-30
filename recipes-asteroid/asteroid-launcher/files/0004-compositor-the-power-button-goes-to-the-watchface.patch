@@ -44,7 +44,7 @@ index ff57176..0ee3030 100644
 @@ -34,6 +34,7 @@
  #include <mce/mode-names.h>
  
- #include <QLibrary>
+ #include <QScreen>
 +#include <QQmlEngine>
  #include <QSocketNotifier>
  #include <sys/epoll.h>
@@ -74,7 +74,7 @@ index 48ae059..59d6467 100644
 --- a/lipstick/src/compositor/lipstickcompositor.h
 +++ b/lipstick/src/compositor/lipstickcompositor.h
 @@ -34,6 +34,16 @@ class AsteroidGesturesManager;
- struct AmbientOffload;
+ class AmbientOffload;
  class QSocketNotifier;
  
 +// Accepted by the one that leaves for the home screen
