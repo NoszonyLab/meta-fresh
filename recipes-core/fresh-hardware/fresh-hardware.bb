@@ -6,7 +6,8 @@ PACKAGE_ARCH = "${MACHINE_ARCH}"
 
 SRC_URI = "file://fresh-vibrator.conf file://fresh-bezel.conf file://60-fresh-hardware.rules \
            file://fresh-zram.sh file://fresh-zram.service file://60-fresh-memory.conf \
-           file://fresh-stune.sh file://fresh-stune.service file://pulseaudio-boost.conf"
+           file://fresh-stune.sh file://fresh-stune.service file://pulseaudio-boost.conf \
+           file://fresh-firmware.sh"
 S = "${UNPACKDIR}"
 
 inherit systemd
@@ -19,7 +20,7 @@ do_install() {
     install -D -m 0644 60-fresh-hardware.rules ${D}${nonarch_base_libdir}/udev/rules.d/60-fresh-hardware.rules
     install -D -m 0644 60-fresh-memory.conf ${D}${nonarch_libdir}/sysctl.d/60-fresh-memory.conf
     install -d ${D}${libexecdir} ${D}${systemd_system_unitdir}
-    install -m 0755 fresh-zram.sh fresh-stune.sh ${D}${libexecdir}/
+    install -m 0755 fresh-zram.sh fresh-stune.sh fresh-firmware.sh ${D}${libexecdir}/
     install -m 0644 fresh-zram.service fresh-stune.service ${D}${systemd_system_unitdir}/
     install -D -m 0644 pulseaudio-boost.conf ${D}${systemd_user_unitdir}/pulseaudio.service.d/boost.conf
 }

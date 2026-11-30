@@ -1,3 +1,6 @@
 # Stable names for the launcher's input plugins
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{name}=="detent_bezel", SYMLINK+="input/fresh-bezel"
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{name}=="gpio_keys", SYMLINK+="input/fresh-lower-key"
+# The audio DSP's firmware is asked for before /vendor is there; without an
+# answer the sound card comes a minute later
+ACTION=="add", SUBSYSTEM=="firmware", ENV{FIRMWARE}=="calliope_[ds]ram.bin", RUN+="/usr/libexec/fresh-firmware.sh"

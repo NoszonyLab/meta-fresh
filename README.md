@@ -48,7 +48,7 @@ To start it, write the image to a DSU slot with `IImageService` and arm a one-sh
 | `fresh-stage1` | `/system/bin/init` of the slot: from Android's first-stage init to systemd |
 | `fresh-android` | One UI's init, service managers and HALs in an LXC container |
 | `fresh-setup` | SSH keys, Wi-Fi, connman, logs on `/cache/asteroid` |
-| `fresh-hardware` | vibration, touch bezel, buttons, swap in zram, frequency boost for audio |
+| `fresh-hardware` | vibration, touch bezel, buttons, swap in zram, firmware and frequency boost for audio |
 | `fresh-sensors` | heart rate, motion, pressure and light from the sensor hub for sensorfw |
 | `fresh-gnss` | position, speed, altitude and satellites on D-Bus from the vendor's GNSS HAL |
 | `libhybris`, `qt6-qpa-hwcomposer-plugin`, `asteroid-launcher` | Samsung's display and buttons |
