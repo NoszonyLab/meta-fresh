@@ -477,16 +477,21 @@ int ssp_ctx_feed(struct ssp_ctx *c, const uint8_t *d, size_t len, uint64_t *time
 static size_t heartrate(const uint8_t *m, size_t len, struct ssp_event *ev, ssp_event_fn fn, void *arg)
 {
     /* s16 count at 5, u32 ms of the last sample at 7, then pairs of accuracy
-     * and bpm, one a second */
+     * and bpm, one a second. The ms wrap after 49 days; the message came at
+     * about the same time, and says which round it is. */
     int n = len < 11 ? -1 : (int16_t)le16(m + 5);
     size_t size = 11 + 2 * (size_t)(n < 0 ? 0 : n);
+    int64_t last = ev->timestamp / 1000000;
 
     if (n < 0 || size > len)
         return 0;
     ev->kind = SSP_EV_HEARTRATE;
     ev->raw_len = size;
+    last += (int32_t)(le32(m + 7) - (uint32_t)last);
     for (int i = 0; i < n; i++) {
-        ev->timestamp = ((uint64_t)le32(m + 7) - (uint64_t)(n - 1 - i) * 1000) * 1000000;
+        int64_t ms = last - (n - 1 - i) * 1000LL;
+
+        ev->timestamp = ms > 0 ? (uint64_t)ms * 1000000 : 0;
         ev->v[0] = m[12 + 2 * i];
         ev->v[1] = (int8_t)m[11 + 2 * i];
         fn(ev, arg);
