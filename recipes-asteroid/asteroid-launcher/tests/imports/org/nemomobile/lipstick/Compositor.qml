@@ -2,6 +2,7 @@ import QtQuick
 
 Item {
     property bool homeActive
+    signal displayOn()
     signal displayOff()
     signal displayAboutToBeOn()
     signal windowAdded(var window)

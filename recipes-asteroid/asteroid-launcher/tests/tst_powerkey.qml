@@ -211,5 +211,45 @@ Item {
             keyClick(Qt.Key_F20)
             verify(atWatchface())
         }
+
+        // What is on top is closed 5 s after the display went off, unless it came back
+        function test_closeAfterBlank_data() {
+            return [
+                { tag: "off", steps: ["off"], closes: 5000 },
+                { tag: "off, dark again within 5 s of coming back", steps: ["off", 1500, "on", 1500, "off"], closes: 8000 },
+                { tag: "ambient and back at once, then opened", steps: ["off", 100, "on"], before: false },
+                { tag: "ambient and back at once, then off", steps: ["off", 100, "on", 2000, "off"], closes: 7100 },
+                { tag: "really off and back", steps: ["off", 1500, "wake", "on"] },
+                { tag: "not off", steps: [] }
+            ]
+        }
+        function test_closeAfterBlank(data) {
+            wait(600)
+            var w = data.before === false ? null : open({})
+            var since = Date.now(), at = 0
+            data.steps.forEach(function (step) {
+                if (step === "off")
+                    comp.displayOff()
+                else if (step === "on")
+                    comp.displayOn()
+                else if (step === "wake")
+                    comp.displayAboutToBeOn()
+                else
+                    wait(step)
+            })
+            if (!w)
+                w = open({})
+            verify(comp.topmostWindow && comp.topmostWindow.window === w)
+            while (Date.now() - since < 9000 && at === 0) {
+                wait(20)
+                if (closed() !== "")
+                    at = Date.now() - since
+            }
+            compare(closed(), data.closes ? "" + w.windowId : "")
+            if (data.closes)
+                verify(Math.abs(at - data.closes) < 400, "closed at " + at)
+            comp.windowRemoved(w)
+            wait(300)
+        }
     }
 }
