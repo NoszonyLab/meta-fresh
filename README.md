@@ -20,6 +20,7 @@ watch's partitions at run time (`fresh-android`).
 | `fresh-gnss` | position, speed, altitude and satellites on D-Bus from the vendor's GNSS HAL, `gnss-test` |
 | `asteroid-ride` | cycling computer, from a repository next to this one (`RIDE_REPO`) |
 | `aod-offload` | hardware always-on display: library for the launcher and a test tool; off unless `AOD_OFFLOAD=1` is in `/var/lib/environment/compositor/20-device.conf` |
+| `phone-link` | internet through AsteroidOSSync over Bluetooth, when there is no Wi-Fi; `phone-linkctl`; its GATT service in `asteroid-btsyncd` |
 | `libhybris` | compat layers for HWC2 and buffers in process (no Android build), thread-local variables of Mali |
 
 The kernel is in the boot partition (gw4-kernel-4.19, `feature/systemd-lxc`).
