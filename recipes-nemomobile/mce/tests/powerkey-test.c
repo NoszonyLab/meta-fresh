@@ -384,6 +384,79 @@ int main(void)
     palm(); settle(); display(MCE_DISPLAY_ON); press(); reply_bool(TRUE); settle();
     expect("key after palm", "blank tklock ask activity");
 
+    begin(MCE_DISPLAY_ON);
+    palm(); display(MCE_DISPLAY_ON); palm(); settle();
+    expect("two palms: no double press", "blank tklock blank tklock");
+
+    begin(MCE_DISPLAY_ON);
+    press(); reply_bool(TRUE); palm(); settle();
+    expect("key and palm: no double press", "ask activity blank tklock");
+
+    begin(MCE_DISPLAY_ON);
+    palm(); display(MCE_DISPLAY_ON); press(); reply_bool(TRUE); settle();
+    expect("palm and key: no double press", "blank tklock ask activity");
+
+    begin(MCE_DISPLAY_ON);
+    palm(); display(MCE_DISPLAY_ON); press(); reply_bool(TRUE); press(); settle();
+    expect("palm and two presses: double press", "blank tklock ask activity blank tklock pwrkey");
+
+    begin(MCE_DISPLAY_ON);
+    press(); palm(); settle();
+    g_assert(!pending_cb);
+    expect("palm while asked, at once: blank", "ask blank tklock");
+
+    /* a double press that starts something, as asteroid-assist's configuration */
+    pwrkey_actions_parse(&pwrkey_actions_from_display_on,
+                         "blank,tklock", "blank,tklock,unblank,tkunlock,dbus1", "shutdown");
+    pwrkey_actions_parse(&pwrkey_actions_from_display_off,
+                         "unblank", "unblank,tkunlock,dbus1", "");
+
+    begin(MCE_DISPLAY_ON);
+    press(); reply_bool(TRUE); settle();
+    expect("assist, page, one press: home, as before", "ask activity");
+
+    begin(MCE_DISPLAY_ON);
+    press(); reply_bool(FALSE); settle();
+    expect("assist, watchface, one press: blank, as before", "ask blank tklock");
+
+    begin(MCE_DISPLAY_LPM_ON);
+    press(); settle();
+    expect("assist, AOD, one press: only on", "unblank");
+
+    begin(MCE_DISPLAY_ON);
+    press(); reply_bool(TRUE); press(); settle();
+    expect("assist, page, double press", "ask activity blank tklock unblank power_button_trigger");
+
+    begin(MCE_DISPLAY_ON);
+    press(); reply_bool(FALSE); press(); settle();
+    expect("assist, watchface, double press", "ask blank tklock unblank power_button_trigger");
+
+    begin(MCE_DISPLAY_ON);
+    press(); press(); settle();
+    expect("assist, launcher hangs, double press", "ask blank tklock unblank power_button_trigger");
+
+    begin(MCE_DISPLAY_LPM_ON);
+    press(); press(); settle();
+    expect("assist, AOD, double press", "unblank power_button_trigger");
+
+    begin(MCE_DISPLAY_OFF);
+    press(); press(); settle();
+    expect("assist, off, double press", "unblank power_button_trigger");
+
+    begin(MCE_DISPLAY_ON);
+    palm(); display(MCE_DISPLAY_ON); palm(); settle();
+    expect("assist, two palms: not started", "blank tklock blank tklock");
+
+    begin(MCE_DISPLAY_ON);
+    press(); reply_bool(TRUE); palm(); settle();
+    expect("assist, key and palm: not started", "ask activity blank tklock");
+
+    begin(MCE_DISPLAY_ON);
+    palm(); display(MCE_DISPLAY_ON); press(); reply_bool(TRUE); settle();
+    expect("assist, palm and key: not started", "blank tklock ask activity");
+
+    pwrkey_setting_sanitize_action_masks();
+
     datapipe_exec_full(&alarm_ui_state_pipe, GINT_TO_POINTER(MCE_ALARM_UI_RINGING_INT32));
     begin(MCE_DISPLAY_ON);
     press(); settle();

@@ -3,9 +3,10 @@ SRC_URI:append:fresh = " file://0001-battery-udev-present-is-no-charger-when-the
                         file://0002-battery-udev-a-setting-to-not-guess-that-the-battery.patch \
                         file://60-fresh.ini"
 SRC_URI:append:fresh = " file://0003-powerkey-let-the-home-screen-come-before-blanking.patch \
+                        file://0004-powerkey-a-palm-is-no-half-of-a-double-press.patch \
                         file://61-powerkey.ini"
 
-PR:append:fresh = ".fresh2"
+PR:append:fresh = ".fresh3"
 
 do_install:append:fresh() {
     install -m 0644 ${UNPACKDIR}/60-fresh.ini ${D}${sysconfdir}/mce/60-fresh.ini
