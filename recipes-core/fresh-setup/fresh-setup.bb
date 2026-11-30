@@ -13,7 +13,7 @@ inherit systemd pkgconfig
 
 DEPENDS = "systemd"
 
-RDEPENDS:${PN} = "openssh-sshd openssh-keygen kmod iproute2 coreutils"
+RDEPENDS:${PN} = "fresh-ssh openssh-sshd openssh-keygen kmod iproute2 coreutils"
 
 do_compile() {
     ${CC} ${CFLAGS} -Wall -Wextra ${LDFLAGS} -o fresh-recorder fresh-recorder.c

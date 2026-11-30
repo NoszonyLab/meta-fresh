@@ -3,10 +3,18 @@
 # watch use too: SSH keys, the Wi-Fi driver, the known networks.
 C=/cache/wifi-adb
 
-# SSH: the allowed keys, and one host key for every image if there is one
-mkdir -p /run/fresh/ssh
-chmod 755 /run/fresh /run/fresh/ssh
-[ -s $C/authorized_keys ] && install -m 644 $C/authorized_keys /run/fresh/ssh/root
+# SSH: the allowed keys and the settings (fresh-ssh), and one host key for every
+# image if there is one. A file ssh-on switches SSH on, for a watch whose settings
+# cannot be reached.
+[ -e $C/ssh-on ] && rescue=1
+if ! /usr/libexec/fresh-ssh apply; then
+    # The way in must not depend on it
+    mkdir -p /run/fresh/ssh
+    chmod 755 /run/fresh /run/fresh/ssh
+    (umask 077; [ ! -s $C/authorized_keys ] || cat $C/authorized_keys >> /run/fresh/ssh/root)
+    [ -z "$rescue" ] || touch /run/fresh/ssh-rescue
+fi
+[ -n "$rescue" ] && systemctl --no-block start sshd.socket
 [ -s $C/ssh_host_ed25519_key ] && install -m 600 $C/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key &&
     ssh-keygen -y -f /etc/ssh/ssh_host_ed25519_key > /etc/ssh/ssh_host_ed25519_key.pub
 
