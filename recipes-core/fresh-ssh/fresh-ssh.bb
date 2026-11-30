@@ -6,6 +6,7 @@ LICENSE = "GPL-2.0-or-later"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-or-later;md5=fed54355545ffd980b814dab4a3b312c"
 COMPATIBLE_MACHINE = "fresh"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
+PR = "r1"
 
 SRC_URI = "file://Makefile file://main.c file://key.c file://key.h file://fresh-ssh.service \
            file://sshd-socket.conf file://org.asteroidos.Ssh1.conf file://org.asteroidos.Ssh1.service"

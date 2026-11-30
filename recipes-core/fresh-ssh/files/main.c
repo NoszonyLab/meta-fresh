@@ -50,9 +50,19 @@
 #define IDLE_MS 30000
 
 static const char LOGIN_SET[] = "set\n", LOGIN_EMPTY[] = "empty\n";
-static const char *const accounts[] = { "root", USER };
+/* The account of watch-bridge, for a computer; only where there is one. A key for it is worth one for root. */
+#define BRIDGE "watchman"
+static const char *const accounts[] = { "root", USER, BRIDGE };
 
 static sd_bus *bus;
+
+/* The user stays when watch-bridge goes; its shell does not */
+static bool is_there(const char *account)
+{
+    struct passwd *pw;
+
+    return strcmp(account, BRIDGE) || ((pw = getpwnam(BRIDGE)) && !access(pw->pw_shell, X_OK));
+}
 
 /* Files */
 
@@ -800,7 +810,7 @@ static int m_remove_password(sd_bus_message *m, void *data, sd_bus_error *err)
 static const char *account_of(const char *name)
 {
     for (size_t i = 0; i < sizeof(accounts) / sizeof(*accounts); i++)
-        if (!strcmp(name, accounts[i]))
+        if (!strcmp(name, accounts[i]) && is_there(name))
             return accounts[i];
     return NULL;
 }
@@ -950,6 +960,20 @@ static int p_host_key(sd_bus *b, const char *path, const char *iface, const char
     return sd_bus_message_append(reply, "s", found ? k.id : "");
 }
 
+static int p_accounts(sd_bus *b, const char *path, const char *iface, const char *prop, sd_bus_message *reply, void *data,
+                      sd_bus_error *err)
+{
+    int r = may_read(b, err);
+
+    (void)path, (void)iface, (void)prop, (void)data;
+    if (r >= 0)
+        r = sd_bus_message_open_container(reply, 'a', "s");
+    for (size_t a = 0; a < sizeof(accounts) / sizeof(*accounts) && r >= 0; a++)
+        if (is_there(accounts[a]))
+            r = sd_bus_message_append(reply, "s", accounts[a]);
+    return r < 0 ? r : sd_bus_message_close_container(reply);
+}
+
 /* account, id, type with the bits, name, of the service */
 static int p_keys(sd_bus *b, const char *path, const char *iface, const char *prop, sd_bus_message *reply, void *data,
                   sd_bus_error *err)
@@ -962,7 +986,7 @@ static int p_keys(sd_bus *b, const char *path, const char *iface, const char *pr
     for (size_t a = 0; a < sizeof(accounts) / sizeof(*accounts) && r >= 0; a++) {
         struct list l;
 
-        if (load(accounts[a], &l))
+        if (!is_there(accounts[a]) || load(accounts[a], &l))
             continue;
         for (size_t i = 0; i < l.count && r >= 0; i++) {
             const struct key *k = &l.entries[i].key;
@@ -984,6 +1008,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_PROPERTY("PasswordSet", "b", p_bool, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
     SD_BUS_PROPERTY("Sessions", "u", p_sessions, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
     SD_BUS_PROPERTY("HostKey", "s", p_host_key, 0, 0),
+    SD_BUS_PROPERTY("Accounts", "as", p_accounts, 0, 0),
     SD_BUS_PROPERTY("Keys", "a(ssssb)", p_keys, 0, SD_BUS_VTABLE_PROPERTY_EMITS_INVALIDATION),
     SD_BUS_METHOD("SetEnabled", "b", "", m_enabled, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("SetPasswordLogin", "b", "", m_login, SD_BUS_VTABLE_UNPRIVILEGED),
@@ -1013,7 +1038,7 @@ static int apply(void)
     if (service >= 0)
         close(service);
     for (size_t a = 0; a < sizeof(accounts) / sizeof(*accounts); a++)
-        if ((r = publish(accounts[a]))) {
+        if ((r = is_there(accounts[a]) ? publish(accounts[a]) : remove_at(keys_dir, accounts[a]))) {
             fprintf(stderr, "keys of %s: %s\n", accounts[a], strerror(-r));
             failures++;
         }
